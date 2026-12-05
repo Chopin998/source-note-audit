@@ -112,12 +112,14 @@ def note_files(root):
                 yield target
 
 
-def audit(manifest, root, cutoff):
+def audit(manifest, root, cutoff, *, report_unused=False):
     if not root.is_dir() or root.is_symlink():
         raise ValueError("notes directory must be an existing, non-symlink directory")
     root = root.resolve()
     keys, issues = manifest_records(manifest, cutoff)
     checked = 0
+    scan_complete = True
+    referenced = set()
     for note in note_files(root):
         checked += 1
         label = note.relative_to(root).as_posix()
@@ -125,8 +127,16 @@ def audit(manifest, root, cutoff):
             for line, key in note_citations(note):
                 if key not in keys:
                     issues.append(Issue(label, line, "missing_reference", key, "key is not in the manifest"))
+                elif report_unused:
+                    referenced.add(key)
         except (OSError, UnicodeError):
+            scan_complete = False
             issues.append(Issue(label, 0, "unreadable_note", "", "could not read this note as UTF-8"))
+    if report_unused and scan_complete:
+        issues.extend(
+            Issue("@manifest", 0, "unused_source", key, "key is not cited in the scanned notes")
+            for key in sorted(keys - referenced)
+        )
     return {
         "as_of": cutoff.isoformat(),
         "files_checked": checked,
@@ -140,9 +150,13 @@ def main(argv=None):
     parser.add_argument("--manifest", type=Path, required=True, help="JSON array of source records")
     parser.add_argument("--notes", type=Path, required=True, help="root directory of Markdown notes")
     parser.add_argument("--as-of", type=day, default=datetime.now(timezone.utc).date(), help="audit date (YYYY-MM-DD); defaults to UTC today")
+    parser.add_argument(
+        "--report-unused", action="store_true",
+        help="report sources not cited in the scanned notes if all notes could be read",
+    )
     args = parser.parse_args(argv)
     try:
-        report = audit(args.manifest, args.notes, args.as_of)
+        report = audit(args.manifest, args.notes, args.as_of, report_unused=args.report_unused)
     except (OSError, ValueError) as exc:
         print(f"source-note-audit: {exc}", file=sys.stderr)
         return 2

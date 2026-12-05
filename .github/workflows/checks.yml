@@ -11,4 +11,4 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -v
-      - run: python3 source_note_audit.py --manifest examples/manifest.json --notes examples/notes --as-of 2026-12-05
+      - run: python3 source_note_audit.py --manifest examples/manifest.json --notes examples/notes --as-of 2026-12-05 --report-unused

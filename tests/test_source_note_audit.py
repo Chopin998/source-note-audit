@@ -34,10 +34,10 @@ class AuditTests(unittest.TestCase):
     def report(self):
         return audit(self.manifest, self.notes, CUTOFF)
 
-    def cli(self, *, notes=None, as_of="2026-12-05"):
+    def cli(self, *flags, notes=None, as_of="2026-12-05"):
         return subprocess.run(
             [sys.executable, str(REPO / "source_note_audit.py"), "--manifest", str(self.manifest),
-             "--notes", str(notes or self.notes), "--as-of", as_of],
+             "--notes", str(notes or self.notes), "--as-of", as_of, *flags],
             text=True, capture_output=True, check=False,
         )
 
@@ -107,6 +107,28 @@ class AuditTests(unittest.TestCase):
         error = self.cli()
         self.assertEqual(error.returncode, 2)
         self.assertIn("JSON array", error.stderr)
+
+    def test_unused_is_opt_in_and_reports_fenced_only_references(self):
+        self.records(self.source("used"), self.source("fenced"), self.source("unused"))
+        (self.notes / "note.md").write_text(
+            "[@used] [@used]\n```\n[@fenced]\n```\n", encoding="utf-8",
+        )
+        self.assertEqual(self.cli().returncode, 0)
+        flagged = self.cli("--report-unused")
+        self.assertEqual(flagged.returncode, 1)
+        self.assertEqual(
+            [(i["file"], i["line"], i["code"], i["key"])
+             for i in json.loads(flagged.stdout)["issues"]],
+            [("@manifest", 0, "unused_source", "fenced"),
+             ("@manifest", 0, "unused_source", "unused")],
+        )
+
+    def test_unreadable_note_suppresses_unproven_unused_findings(self):
+        self.records(self.source())
+        (self.notes / "note.md").write_bytes(b"\xff")
+        result = self.cli("--report-unused")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual([i["code"] for i in json.loads(result.stdout)["issues"]], ["unreadable_note"])
 
     def test_cli_rejects_invalid_cutoff_and_missing_notes(self):
         self.records()
