@@ -1,0 +1,14 @@
+[
+  {
+    "key": "handbook",
+    "title": "Fictional field handbook",
+    "url": "https://example.org/field-handbook",
+    "published": "2026-06-12"
+  },
+  {
+    "key": "survey-01",
+    "title": "Synthetic survey documentation",
+    "url": "https://example.org/survey-01",
+    "published": "2026-07-08"
+  }
+]
